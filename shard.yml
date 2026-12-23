@@ -1,0 +1,12 @@
+name: lru-cache
+version: 0.1.0
+
+authors:
+  - Stephen Belanger
+
+description: |
+  Zero-dependency, thread-safe O(1) LRU caches for Crystal: entry-bounded
+  Cache, byte-budget-bounded ByteCache, and power-of-2 ShardedByteCache.
+
+crystal: '>= 1.22.0'
+license: MIT
