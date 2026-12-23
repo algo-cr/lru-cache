@@ -106,13 +106,15 @@ module LruCache
     # `{false, nil}` on miss.
     def fetch_if_present(key : K) : {Bool, V?}
       return {false, nil} if @capacity_bytes == 0_i64
-      shard_for(key).fetch_if_present(key)
+      h = LruCache.fast_hash(key)
+      shard_for_hash(h).fetch_if_present_with_hash(key, h)
     end
 
     # Looks up `key` in its assigned shard, promoting it to MRU on hit.
     def get(key : K) : V?
       return nil if @capacity_bytes == 0_i64
-      shard_for(key).get(key)
+      h = LruCache.fast_hash(key)
+      shard_for_hash(h).get_with_hash(key, h)
     end
 
     # Alias for `#get`.
@@ -124,19 +126,22 @@ module LruCache
     # the shard lock, caches the computed value, and returns it.
     def fetch(key : K, cost : Int? = nil, & : K -> V) : V
       return yield key if @capacity_bytes == 0_i64
-      shard_for(key).fetch(key, cost: cost) { |k| yield k }
+      h = LruCache.fast_hash(key)
+      shard_for_hash(h).fetch_with_hash(key, cost, h) { |k| yield k }
     end
 
     # Peeks `key` without modifying LRU order or stats.
     def peek(key : K) : V?
       return nil if @capacity_bytes == 0_i64
-      shard_for(key).peek(key)
+      h = LruCache.fast_hash(key)
+      shard_for_hash(h).peek_with_hash(key, h)
     end
 
     # Returns `true` if `key` is present, without modifying LRU order or stats.
     def has_key?(key : K) : Bool
       return false if @capacity_bytes == 0_i64
-      shard_for(key).has_key?(key)
+      h = LruCache.fast_hash(key)
+      shard_for_hash(h).has_key_with_hash?(key, h)
     end
 
     # Alias for `#has_key?`.
@@ -148,14 +153,16 @@ module LruCache
     # admitted, or `false` if disabled or `cost` exceeds that shard's budget.
     def put(key : K, value : V, cost : Int? = nil) : Bool
       return false if @capacity_bytes == 0_i64
-      shard_for(key).put(key, value, cost: cost)
+      h = LruCache.fast_hash(key)
+      shard_for_hash(h).put_with_hash(key, value, cost, h)
     end
 
     # Deletes `key` from its assigned shard if present, returning the removed
     # value or `nil`.
     def delete(key : K) : V?
       return nil if @capacity_bytes == 0_i64
-      shard_for(key).delete(key)
+      h = LruCache.fast_hash(key)
+      shard_for_hash(h).delete_with_hash(key, h)
     end
 
     # Removes all entries matching the predicate across every shard and returns
@@ -175,15 +182,10 @@ module LruCache
     end
 
     @[AlwaysInline]
-    private def shard_for(key : K) : ByteCache(K, V)
-      # Finalize hash with a fast 64-bit avalanche mix so shard selection is
-      # well-distributed even for simple custom `#hash` implementations and
-      # decorrelated from the inner `Hash` table's low-bit bucket mask.
-      h = key.hash.to_u64
-      h ^= h >> 33
-      h &*= 0xff51afd7ed558ccd_u64
-      h ^= h >> 33
-      @shards.unsafe_fetch((h & @shard_mask).to_i32)
+    private def shard_for_hash(h : UInt64) : ByteCache(K, V)
+      # Use high bits of the 64-bit hash so shard selection is completely
+      # decorrelated from each shard's low-bit bucket table mask.
+      @shards.unsafe_fetch(((h >> 40) & @shard_mask).to_i32)
     end
   end
 end
