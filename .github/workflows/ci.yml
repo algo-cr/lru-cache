@@ -40,6 +40,7 @@ jobs:
       - name: Run release benchmark
         if: matrix.mode == 'execution_context'
         run: |
+          mkdir -p bin
           crystal build --release -Dexecution_context bench/benchmark.cr -o bin/benchmark
           ./bin/benchmark --quick
           ./bin/benchmark --quick --json
