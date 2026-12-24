@@ -20,6 +20,13 @@ module LruCache
   # invoked *outside* the internal lock whenever an entry leaves the cache: on
   # capacity eviction, overwrite (with the displaced value), `delete`,
   # `delete_if`, or `clear`.
+  #
+  # ```
+  # blocks = LruCache::ByteCache(Tuple(UInt64, UInt64), Bytes).new(32 * 1024 * 1024)
+  # blocks.put({1_u64, 0_u64}, Bytes.new(4096))
+  # blocks.get({1_u64, 0_u64}) # => Bytes of size 4096
+  # blocks.delete_if { |k, _| k[0] == 1_u64 }
+  # ```
   class ByteCache(K, V)
     private struct Slot(K, V)
       property cost : Int64
@@ -59,6 +66,12 @@ module LruCache
     @on_evict : Proc(K, V, Nil)?
     @_pad_tail = uninitialized StaticArray(UInt64, 16)
 
+    # Creates a new byte-bounded LRU cache with maximum budget *capacity_bytes*
+    # (`0` disables caching). Raises `ArgumentError` if *capacity_bytes* is
+    # negative.
+    #
+    # Optionally accepts *weight_fn* to compute entry byte costs and *on_evict*
+    # invoked outside the internal lock whenever an entry leaves the cache.
     def initialize(
       capacity_bytes : Int,
       @weight_fn : Proc(V, Int64)? = nil,

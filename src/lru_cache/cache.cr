@@ -15,6 +15,14 @@ module LruCache
   # When `on_evict` is provided, it is always invoked *outside* the internal
   # lock whenever an entry leaves the cache: on capacity eviction, key
   # overwrite (with the displaced value), `delete`, `delete_if`, or `clear`.
+  #
+  # ```
+  # cache = LruCache::Cache(String, String?).new(1024)
+  # cache.put("present", "value")
+  # cache.put("absent", nil)
+  # cache.fetch_if_present("absent") # => {true, nil}
+  # cache.fetch("lazy") { |k| "computed:#{k}" }
+  # ```
   class Cache(K, V)
     private struct Slot(K, V)
       property hash : UInt32
@@ -47,10 +55,24 @@ module LruCache
     @evictions = Atomic(Int64).new(0_i64)
     @on_evict : Proc(K, V, Nil)?
 
+    # Creates a new LRU cache holding at most *capacity* entries (`0` disables
+    # caching). Raises `ArgumentError` if *capacity* is negative.
+    #
+    # When *on_evict* is given, it is called outside the internal lock whenever
+    # an entry is evicted, overwritten, deleted, or cleared.
     def initialize(@capacity : Int32, @on_evict : Proc(K, V, Nil)? = nil)
       raise ArgumentError.new("capacity must be non-negative, got #{@capacity}") if @capacity < 0
     end
 
+    # Creates a new LRU cache with a block-form *on_evict* callback.
+    #
+    # ```
+    # evicted = [] of String
+    # cache = LruCache::Cache(String, Int32).new(2) { |k, _v| evicted << k }
+    # cache.put("a", 1)
+    # cache.put("b", 2)
+    # cache.put("c", 3) # evicts "a"
+    # ```
     def self.new(capacity : Int32, &on_evict : K, V -> Nil)
       new(capacity, on_evict: on_evict)
     end

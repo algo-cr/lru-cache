@@ -1,12 +1,25 @@
 # lru-cache
 
-Zero-dependency, thread-safe O(1) LRU cache implementations for Crystal (`>= 1.22.0`), built on Crystal's `Sync::Mutex` and `Atomic` primitives for full compatibility with both single-thread fibers and `-Dexecution_context` multi-threading.
+Zero-dependency, thread-safe O(1) LRU cache implementations for Crystal (`>= 1.22.0`), built on a custom `Atomic(UInt32)` TTAS spin-then-yield lock (`FastLock`) and lock-free `Atomic(Int64)` counters for full compatibility with both single-thread fibers and `-Dexecution_context` multi-threading.
 
 ## Implementations
 
-- **`LruCache::Cache(K, V)`** — Entry-count-bounded O(1) LRU cache backed by an intrusive doubly-linked list + `Hash`. Distinguishes cache misses from cached `nil` values via `#fetch_if_present`, supports `#fetch` outside the lock, `#delete_if`, `capacity == 0` disabled mode, and lock-free `on_evict` callbacks.
+- **`LruCache::Cache(K, V)`** — Entry-count-bounded O(1) LRU cache backed by a contiguous array-indexed intrusive doubly-linked list and intrusive chained hash table (zero per-node heap allocations). Distinguishes cache misses from cached `nil` values via `#fetch_if_present`, supports `#fetch` outside the lock, `#delete_if`, `capacity == 0` disabled mode, and lock-free `on_evict` callbacks.
 - **`LruCache::ByteCache(K, V)`** — Byte-budget-bounded (weighted) O(1) LRU cache with automatic `Bytes#size`/`String#bytesize` inference, optional custom `weight_fn`, explicit per-put `cost`, oversized entry rejection, prefix/predicate invalidation (`#delete_if`), and `on_evict` callbacks.
-- **`LruCache::ShardedByteCache(K, V)`** — Power-of-2 sharded `ByteCache` partitioning keys across independent `Sync::Mutex`-protected shards to eliminate lock contention under multi-threaded `-Dexecution_context` workloads.
+- **`LruCache::ShardedByteCache(K, V)`** — Power-of-2 sharded `ByteCache` partitioning keys across independent, cache-line-padded `Atomic(UInt32)` TTAS-locked shards to eliminate lock contention under multi-threaded `-Dexecution_context` workloads.
+
+## Installation
+
+Add this to your application's `shard.yml`:
+
+```yaml
+dependencies:
+  lru-cache:
+    github: algo-cr/lru-cache
+    branch: main
+```
+
+Requires Crystal `>= 1.22.0` and has zero third-party dependencies.
 
 ## Usage
 
@@ -47,4 +60,4 @@ crystal build --release -Dexecution_context bench/benchmark.cr -o bin/benchmark
 
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE).

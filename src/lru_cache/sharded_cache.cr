@@ -2,13 +2,21 @@ require "./byte_cache"
 
 module LruCache
   # Power-of-2 sharded wrapper over `ByteCache(K, V)` that partitions keys
-  # across independent `Sync::Mutex`-protected shards to reduce lock contention
-  # under multi-threaded `-Dexecution_context` workloads.
+  # across independent, cache-line-padded shards protected by custom
+  # `Atomic(UInt32)` TTAS spin-then-yield locks (`FastLock`) to reduce lock
+  # contention under multi-threaded `-Dexecution_context` workloads.
   #
   # The total `capacity_bytes` budget is divided evenly across all shards
   # (with any remainder distributed 1 byte per shard to the first `rem` shards
   # so the sum of shard capacities equals `capacity_bytes` exactly).
+  #
+  # ```
+  # cache = LruCache::ShardedByteCache(String, Bytes).new(64 * 1024 * 1024, shards: 16)
+  # cache.put("chunk:1", Bytes.new(8192))
+  # cache.get("chunk:1")
+  # ```
   class ShardedByteCache(K, V)
+    # Default number of independent cache shards.
     DEFAULT_SHARDS = 16
 
     # Total byte capacity across all shards (`0` disables caching).
@@ -20,6 +28,11 @@ module LruCache
     @shards : Array(ByteCache(K, V))
     @shard_mask : UInt64
 
+    # Creates a sharded byte cache with total budget *capacity_bytes* split
+    # across *shards* independent `ByteCache` instances.
+    #
+    # Raises `ArgumentError` if *capacity_bytes* is negative or if *shards* is
+    # not a positive power of 2.
     def initialize(
       capacity_bytes : Int,
       shards : Int32 = DEFAULT_SHARDS,
