@@ -18,5 +18,5 @@ require "./lru_cache/sharded_cache"
 # ```
 module LruCache
   # Current shard version.
-  VERSION = "0.1.0"
+  VERSION = "1.0.0"
 end
